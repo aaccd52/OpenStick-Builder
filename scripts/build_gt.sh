@@ -7,6 +7,9 @@ SRCDIR=$(pwd)/src
 chroot ${CHROOT} qemu-aarch64-static /bin/sh \
     -c " apt update; apt install libconfig-dev -y"
 
+# 编译 C23 符号兼容层
+aarch64-linux-gnu-gcc -c compat.c -o compat.o
+
 # build and install gt
 (
 cd src/libusbgx/
@@ -22,19 +25,26 @@ PKG_CONFIG_PATH=${CHROOT}/usr/lib/aarch64-linux-gnu/pkgconfig \
         --prefix=/usr \
         --with-sysroot=${CHROOT}
 )
-make -C build DESTDIR=$(pwd)/dist CFLAGS="--sysroot=${CHROOT}" install
+# 将 compat.o 加入 libusbgx 的链接
 make -C build DESTDIR=$(pwd)/dist \
     CFLAGS="--sysroot=${CHROOT}" \
-    LDFLAGS="-L${CHROOT}/usr/lib/aarch64-linux-gnu -Wl,-rpath-link,${CHROOT}/usr/lib/aarch64-linux-gnu" \
+    LDFLAGS="-L${CHROOT}/usr/lib/aarch64-linux-gnu -L${CHROOT}/usr/lib -Wl,--wrap=__isoc23_strtol -Wl,--wrap=__isoc23_strtoll -Wl,--wrap=__isoc23_strtoul -Wl,--wrap=__isoc23_strtoull" \
+    LIBS="../compat.o" \
     install
-    
+
+make -C build DESTDIR=$(pwd)/dist \
+    CFLAGS="--sysroot=${CHROOT}" \
+    LDFLAGS="-L${CHROOT}/usr/lib/aarch64-linux-gnu -L${CHROOT}/usr/lib -Wl,--wrap=__isoc23_strtol -Wl,--wrap=__isoc23_strtoll -Wl,--wrap=__isoc23_strtoul -Wl,--wrap=__isoc23_strtoull" \
+    LIBS="../compat.o" \
+    install
+
 rm -rf build/*
 PKG_CONFIG_PATH=${CHROOT}/usr/lib/pkgconfig:${CHROOT}/usr/lib/aarch64-linux-gnu/pkgconfig \
     cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
         -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
-        -DCMAKE_C_FLAGS=-I$(pwd)/dist/usr/include \
-        -DCMAKE_C_FLAGS=-L$(pwd)/dist/usr/lib \
+        -DCMAKE_C_FLAGS="-I$(pwd)/dist/usr/include -L$(pwd)/dist/usr/lib" \
+        -DCMAKE_EXE_LINKER_FLAGS="-Wl,--wrap=__isoc23_strtol -Wl,--wrap=__isoc23_strtoll -Wl,--wrap=__isoc23_strtoul -Wl,--wrap=__isoc23_strtoull" \
         -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
         -DCMAKE_SYSROOT=${CHROOT} \
         -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
