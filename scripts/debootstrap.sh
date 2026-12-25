@@ -22,32 +22,42 @@ if [ -r /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
     BINFMT_INTERP=$(awk '/^interpreter / {print $2}' /proc/sys/fs/binfmt_misc/qemu-aarch64)
 fi
 
-if [ -n "${BINFMT_INTERP}" ] && [ -x "${BINFMT_INTERP}" ]; then
+if [ -n "${BINFMT_INTERP}" ] && [ -e "${BINFMT_INTERP}" ]; then
     QEMU_SRC="${BINFMT_INTERP}"
-elif [ -x /usr/bin/qemu-aarch64-static ]; then
+elif [ -e /usr/bin/qemu-aarch64-static ]; then
     QEMU_SRC=/usr/bin/qemu-aarch64-static
-elif [ -x /usr/libexec/qemu-binfmt/aarch64-binfmt-P ]; then
+elif [ -e /usr/libexec/qemu-binfmt/aarch64-binfmt-P ]; then
     QEMU_SRC=/usr/libexec/qemu-binfmt/aarch64-binfmt-P
-elif [ -x /usr/bin/qemu-aarch64 ]; then
+elif [ -e /usr/bin/qemu-aarch64 ]; then
     QEMU_SRC=/usr/bin/qemu-aarch64
 else
     echo "Error: qemu-aarch64 static binary not found" >&2
     exit 1
 fi
 
+QEMU_REAL=$(readlink -f "${QEMU_SRC}" 2>/dev/null || true)
+if [ -z "${QEMU_REAL}" ] || [ ! -x "${QEMU_REAL}" ]; then
+    echo "Error: QEMU real binary not found: ${QEMU_SRC} -> ${QEMU_REAL}" >&2
+    exit 1
+fi
+
 echo "Using QEMU: ${QEMU_SRC}"
+echo "QEMU real binary: ${QEMU_REAL}"
 
-install -D -m 0755 "${QEMU_SRC}" "${CHROOT}/usr/bin/qemu-aarch64-static"
+install -D -m 0755 "${QEMU_REAL}" "${CHROOT}/usr/bin/qemu-aarch64-static"
 
-# 如果当前 binfmt 注册的解释器不是 /usr/bin/qemu-aarch64-static，
-# 也在 chroot 内复制一份，避免 chroot 内执行子进程时找不到解释器
+# 如果 binfmt 注册的解释器路径不是 /usr/bin/qemu-aarch64-static，
+# 也把真实二进制复制到 chroot 内对应路径，避免 chroot 内直接执行 ARM64 程序时找不到解释器
 if [ -n "${BINFMT_INTERP}" ]; then
     case "${BINFMT_INTERP}" in
         /usr/bin/qemu-aarch64-static)
             ;;
         *)
-            mkdir -p "${CHROOT}$(dirname "${BINFMT_INTERP}")"
-            install -D -m 0755 "${BINFMT_INTERP}" "${CHROOT}${BINFMT_INTERP}"
+            BINFMT_REAL=$(readlink -f "${BINFMT_INTERP}" 2>/dev/null || true)
+            if [ -n "${BINFMT_REAL}" ] && [ -x "${BINFMT_REAL}" ]; then
+                mkdir -p "${CHROOT}$(dirname "${BINFMT_INTERP}")"
+                install -D -m 0755 "${BINFMT_REAL}" "${CHROOT}${BINFMT_INTERP}"
+            fi
             ;;
     esac
 fi
@@ -127,7 +137,7 @@ cp dtbs/* "${CHROOT}/boot/dtbs/qcom/"
 mkdir -p "${CHROOT}/lib/firmware/msm-firmware-loader"
 
 # update fstab
-echo "PARTUUID=80780b1d-0fe1-27d3-23e4-9244e62f8c46	/boot	ext2	defaults	0 2" > "${CHROOT}/etc/fstab"
+printf 'PARTUUID=80780b1d-0fe1-27d3-23e4-9244e62f8c46\t/boot\text2\tdefaults\t0 2\n' > "${CHROOT}/etc/fstab"
 
 # backup rootfs
 tar cpzf rootfs.tgz --exclude="usr/bin/qemu-aarch64-static" -C rootfs .
