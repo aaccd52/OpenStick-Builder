@@ -13,7 +13,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
-
+      - name: Update Debian archive keyring
+        run: |
+          wget -q http://ftp.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb
+          sudo dpkg -i debian-archive-keyring_2025.1_all.deb
+          
       - name: Install dependencies
         run: sudo sh -e scripts/install_deps.sh
 
