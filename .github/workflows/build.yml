@@ -5,7 +5,9 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    env:
+      OPENSTICK_BOARD: ufi003
 
     steps:
       - uses: actions/checkout@v4
@@ -33,5 +35,5 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: openstick-debian
+          name: openstick-debian-ufi003-trixie
           path: files/*
