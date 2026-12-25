@@ -23,8 +23,11 @@ PKG_CONFIG_PATH=${CHROOT}/usr/lib/aarch64-linux-gnu/pkgconfig \
         --with-sysroot=${CHROOT}
 )
 make -C build DESTDIR=$(pwd)/dist CFLAGS="--sysroot=${CHROOT}" install
-make -C build CFLAGS="--sysroot=${CHROOT}" install
-
+make -C build DESTDIR=$(pwd)/dist \
+    CFLAGS="--sysroot=${CHROOT}" \
+    LDFLAGS="-L${CHROOT}/usr/lib/aarch64-linux-gnu -Wl,-rpath-link,${CHROOT}/usr/lib/aarch64-linux-gnu" \
+    install
+    
 rm -rf build/*
 PKG_CONFIG_PATH=${CHROOT}/usr/lib/pkgconfig:${CHROOT}/usr/lib/aarch64-linux-gnu/pkgconfig \
     cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX=/usr \
