@@ -4,6 +4,12 @@ CHROOT=${CHROOT=$(pwd)/rootfs}
 RELEASE=${RELEASE=trixie}
 HOST_NAME=${HOST_NAME=openstick-debian}
 
+# host 端 eatmydata 检测
+EATMYDATA=""
+if command -v eatmydata >/dev/null 2>&1; then
+    EATMYDATA="eatmydata"
+fi
+
 # 如果上次失败留下挂载，先尝试卸载
 for a in dev/pts dev run sys proc; do
     umount "${CHROOT}/${a}" 2>/dev/null || true
@@ -11,7 +17,7 @@ done
 
 rm -rf "${CHROOT}"
 
-debootstrap --foreign --arch arm64 \
+${EATMYDATA} debootstrap --foreign --arch arm64 \
     --keyring /usr/share/keyrings/debian-archive-keyring.gpg ${RELEASE} "${CHROOT}"
 
 # 探测当前系统的 qemu-aarch64 静态二进制
@@ -46,8 +52,6 @@ echo "QEMU real binary: ${QEMU_REAL}"
 
 install -D -m 0755 "${QEMU_REAL}" "${CHROOT}/usr/bin/qemu-aarch64-static"
 
-# 如果 binfmt 注册的解释器路径不是 /usr/bin/qemu-aarch64-static，
-# 也把真实二进制复制到 chroot 内对应路径，避免 chroot 内直接执行 ARM64 程序时找不到解释器
 if [ -n "${BINFMT_INTERP}" ]; then
     case "${BINFMT_INTERP}" in
         /usr/bin/qemu-aarch64-static)
@@ -81,7 +85,13 @@ mount -o bind /dev "${CHROOT}/dev"
 mount -o bind /dev/pts "${CHROOT}/dev/pts"
 mount -o bind /run "${CHROOT}/run"
 
-chroot "${CHROOT}" /usr/bin/qemu-aarch64-static /bin/bash /debootstrap/debootstrap --second-stage
+if [ -x "${CHROOT}/usr/bin/eatmydata" ]; then
+    chroot "${CHROOT}" /usr/bin/qemu-aarch64-static /usr/bin/eatmydata \
+        /bin/bash /debootstrap/debootstrap --second-stage
+else
+    chroot "${CHROOT}" /usr/bin/qemu-aarch64-static \
+        /bin/bash /debootstrap/debootstrap --second-stage
+fi
 
 cat << EOF > "${CHROOT}/etc/apt/sources.list"
 deb http://deb.debian.org/debian ${RELEASE} main contrib non-free non-free-firmware
@@ -90,7 +100,14 @@ deb http://deb.debian.org/debian ${RELEASE}-updates main contrib non-free non-fr
 EOF
 
 cp scripts/setup.sh "${CHROOT}/setup.sh"
-chroot "${CHROOT}" /usr/bin/qemu-aarch64-static /bin/sh -c /setup.sh
+
+if [ -x "${CHROOT}/usr/bin/eatmydata" ]; then
+    chroot "${CHROOT}" /usr/bin/qemu-aarch64-static /usr/bin/eatmydata \
+        /bin/sh -c /setup.sh
+else
+    chroot "${CHROOT}" /usr/bin/qemu-aarch64-static \
+        /bin/sh -c /setup.sh
+fi
 
 # cleanup
 cleanup
