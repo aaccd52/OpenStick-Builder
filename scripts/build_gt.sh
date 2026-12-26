@@ -7,8 +7,10 @@ SRCDIR=$(pwd)/src
 chroot ${CHROOT} qemu-aarch64-static /bin/sh \
     -c " apt update; apt install libconfig-dev -y"
 
-# 编译 C23 符号兼容层
+# 编译 C23 符号兼容层，并放到 build/ 下
 aarch64-linux-gnu-gcc -c compat.c -o compat.o
+mkdir -p build
+cp compat.o build/compat.o
 
 # build and install gt
 (
@@ -25,7 +27,7 @@ PKG_CONFIG_PATH=${CHROOT}/usr/lib/aarch64-linux-gnu/pkgconfig \
         --prefix=/usr \
         --with-sysroot=${CHROOT}
 )
-# 将 compat.o 加入 libusbgx 的链接
+
 make -C build DESTDIR=$(pwd)/dist \
     CFLAGS="--sysroot=${CHROOT}" \
     LDFLAGS="-L${CHROOT}/usr/lib/aarch64-linux-gnu -L${CHROOT}/usr/lib -Wl,--wrap=__isoc23_strtol -Wl,--wrap=__isoc23_strtoll -Wl,--wrap=__isoc23_strtoul -Wl,--wrap=__isoc23_strtoull" \
