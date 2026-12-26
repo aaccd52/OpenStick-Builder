@@ -1,7 +1,7 @@
 #!/bin/sh -e
 
-DEBIAN_FRONTEND=noninteractive
-DEBCONF_NONINTERACTIVE_SEEN=true
+export DEBIAN_FRONTEND=noninteractive
+export DEBCONF_NONINTERACTIVE_SEEN=true
 
 echo 'tzdata tzdata/Areas select Etc' | debconf-set-selections
 echo 'tzdata tzdata/Zones/Etc select UTC' | debconf-set-selections
@@ -9,10 +9,12 @@ echo "locales locales/default_environment_locale select en_US.UTF-8" | debconf-s
 echo "locales locales/locales_to_be_generated multiselect en_US.UTF-8 UTF-8" | debconf-set-selections
 rm -f "/etc/locale.gen"
 
-apt update -qqy
-apt upgrade -qqy
-apt autoremove -qqy
-apt install -qqy --no-install-recommends \
+apt update -qq
+apt install -qqy --no-install-recommends eatmydata
+
+eatmydata apt upgrade -qqy
+eatmydata apt autoremove -qqy
+eatmydata apt install -qqy --no-install-recommends \
     bridge-utils \
     dnsmasq-base \
     hostapd \
@@ -31,7 +33,12 @@ apt install -qqy --no-install-recommends \
     tzdata \
     wireguard-tools \
     wpasupplicant
-apt clean
+
+# Debian 13: 避免独立 dnsmasq 与 NetworkManager 冲突
+systemctl disable --now dnsmasq.service 2>/dev/null || true
+systemctl mask dnsmasq.service 2>/dev/null || true
+
+eatmydata apt clean
 rm -rf /var/lib/apt/lists/*
 
 passwd -d root
